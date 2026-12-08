@@ -1,0 +1,205 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  TOURIST
+  PROVIDER
+  ADMIN
+}
+
+enum ProviderType {
+  HOTELIER
+  TRANSPORTEUR
+  RESTAURATEUR
+}
+
+enum ProviderStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ReservationType {
+  HOTEL
+  TRANSPORT
+  RESTAURANT
+}
+
+enum ReservationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum VehicleType {
+  TAXI
+  BUS
+  TRAIN
+}
+
+model User {
+  id           Int              @id @default(autoincrement())
+  name         String
+  email        String           @unique
+  passwordHash String
+  phone        String?
+  role         Role             @default(TOURIST)
+  isBlocked    Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  provider     ProviderProfile?
+  reservations Reservation[]
+}
+
+model ProviderProfile {
+  id           Int            @id @default(autoincrement())
+  userId       Int            @unique
+  type         ProviderType
+  businessName String
+  description  String?        @db.Text
+  address      String?
+  status       ProviderStatus @default(PENDING)
+  createdAt    DateTime       @default(now())
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hotels       Hotel[]
+  transports   Transport[]
+  restaurants  Restaurant[]
+  reservations Reservation[]
+}
+
+model City {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  slug        String   @unique
+  description String   @db.Text
+  image       String?
+  createdAt   DateTime @default(now())
+
+  places      Place[]
+  hotels      Hotel[]
+  restaurants Restaurant[]
+  departures  Transport[]  @relation("TransportFrom")
+  arrivals    Transport[]  @relation("TransportTo")
+}
+
+model Place {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String   @db.Text
+  category    String
+  image       String?
+  cityId      Int
+  createdAt   DateTime @default(now())
+
+  city        City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
+
+  @@index([cityId])
+}
+
+model Hotel {
+  id            Int      @id @default(autoincrement())
+  name          String
+  description   String   @db.Text
+  address       String
+  stars         Int      @default(3)
+  pricePerNight Decimal  @db.Decimal(10, 2)
+  amenities     Json?
+  images        Json?
+  cityId        Int
+  providerId    Int
+  createdAt     DateTime @default(now())
+
+  city          City            @relation(fields: [cityId], references: [id])
+  provider      ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  reservations  Reservation[]
+
+  @@index([cityId])
+  @@index([providerId])
+}
+
+model Transport {
+  id            Int         @id @default(autoincrement())
+  title         String
+  description   String      @db.Text
+  vehicleType   VehicleType
+  price         Decimal     @db.Decimal(10, 2)
+  capacity      Int         @default(4)
+  fromCityId    Int
+  toCityId      Int?
+  images        Json?
+  providerId    Int
+  createdAt     DateTime    @default(now())
+
+  fromCity      City            @relation("TransportFrom", fields: [fromCityId], references: [id])
+  toCity        City?           @relation("TransportTo", fields: [toCityId], references: [id])
+  provider      ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  reservations  Reservation[]
+
+  @@index([fromCityId])
+  @@index([toCityId])
+  @@index([providerId])
+}
+
+model Restaurant {
+  id           Int      @id @default(autoincrement())
+  name         String
+  description  String   @db.Text
+  address      String
+  cuisine      String
+  averagePrice Decimal  @db.Decimal(10, 2)
+  openingHours String?
+  images       Json?
+  cityId       Int
+  providerId   Int
+  createdAt    DateTime @default(now())
+
+  city         City            @relation(fields: [cityId], references: [id])
+  provider     ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+
+  @@index([cityId])
+  @@index([providerId])
+}
+
+model Reservation {
+  id           Int               @id @default(autoincrement())
+  type         ReservationType
+  touristId    Int
+  providerId   Int
+  hotelId      Int?
+  transportId  Int?
+  restaurantId Int?
+  startDate    DateTime
+  endDate      DateTime?
+  guests       Int               @default(1)
+  notes        String?           @db.Text
+  totalPrice   Decimal?          @db.Decimal(10, 2)
+  status       ReservationStatus @default(PENDING)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  tourist      User              @relation(fields: [touristId], references: [id])
+  provider     ProviderProfile   @relation(fields: [providerId], references: [id])
+  hotel        Hotel?            @relation(fields: [hotelId], references: [id], onDelete: SetNull)
+  transport    Transport?        @relation(fields: [transportId], references: [id], onDelete: SetNull)
+  restaurant   Restaurant?       @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+
+  @@index([touristId])
+  @@index([providerId])
+  @@index([status])
+}
